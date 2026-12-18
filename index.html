@@ -24,6 +24,20 @@ body{font-family:'Poppins',sans-serif;background:#f4f6f9;min-height:100vh;paddin
 .form-title{font-size:12px;font-weight:600;color:#6B7280;text-transform:uppercase;letter-spacing:.08em;margin-bottom:14px}
 .form-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
 .field{display:flex;flex-direction:column;gap:5px}
+.cal-btn{width:100%;padding:11px 12px;border:0.5px solid #D1D5DB;border-radius:10px;font-family:'Poppins',sans-serif;font-size:16px;color:#0D1B2A;background:#fff;text-align:left;cursor:pointer}
+.cal-btn.empty{color:#9CA3AF}
+.cal-pop{position:absolute;top:100%;left:0;z-index:50;margin-top:4px;background:#fff;border:0.5px solid #D1D5DB;border-radius:12px;box-shadow:0 8px 24px rgba(13,27,42,.14);padding:10px;width:280px;max-width:92vw}
+.cal-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;font-size:13px;font-weight:600;color:#0D1B2A}
+.cal-nav{background:none;border:0.5px solid #D1D5DB;border-radius:8px;width:30px;height:30px;cursor:pointer;font-size:14px;color:#0D1B2A;font-family:inherit}
+.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}
+.cal-dow{font-size:10px;font-weight:600;color:#9CA3AF;text-align:center;padding:4px 0;text-transform:uppercase}
+.cal-day{background:none;border:1.5px solid transparent;border-radius:8px;height:34px;font-family:inherit;font-size:13px;color:#0D1B2A;cursor:pointer}
+.cal-day:hover{background:#F3F4F6}
+.cal-day.today{border-color:#1B5E8A;font-weight:600}
+.cal-day.weekstart{background:#2A9D8F;color:#fff;font-weight:600}
+.cal-day.sel{border-color:#0D1B2A}
+.cal-key{display:flex;gap:12px;margin-top:8px;font-size:10px;color:#6B7280;align-items:center}
+.cal-key i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}
 label{font-size:12px;font-weight:500;color:#6B7280;text-transform:uppercase;letter-spacing:.06em}
 input[type=number],input[type=text],input[type=date],select{width:100%;padding:11px 12px;border:0.5px solid #D1D5DB;border-radius:10px;font-family:'Poppins',sans-serif;font-size:16px;color:#0D1B2A;background:#fff;outline:none;transition:border-color .15s;-webkit-appearance:none;appearance:none}
 input:focus,select:focus{border-color:#2A9D8F;box-shadow:0 0 0 3px rgba(42,157,143,0.12)}
@@ -131,7 +145,7 @@ table.wo tfoot td{border-top:0.5px solid #E0E4EA;border-bottom:none;font-weight:
     <div class="field"><label>First Name</label><input type="text" id="p-first" placeholder="First name" oninput="calcPay()"></div>
     <div class="field"><label>Last Name (optional)</label><input type="text" id="p-last" placeholder="Last name" oninput="calcPay()"></div>
     <div class="field"><label>Month</label><select id="p-month" onchange="calcPay()"></select></div>
-    <div class="field"><label>Week Starting (Friday)</label><input type="date" id="p-week" onchange="onWeekChange()"></div>
+    <div class="field" style="position:relative"><label>Week Starting (Friday)</label><input type="hidden" id="p-week"><button type="button" id="p-week-btn" class="cal-btn" onclick="toggleCal(event)">Select a date</button><div id="p-cal" class="cal-pop" style="display:none"></div></div>
     <div class="field"><label>Payment Type</label><select id="p-paytype" onchange="calcPay()"><option value="Zelle">Zelle</option><option value="CashApp">CashApp</option></select></div>
   </div>
   <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
@@ -250,7 +264,7 @@ const DAYS=[
   {key:'fri',name:'Friday'},{key:'sat',name:'Saturday'},{key:'sun',name:'Sunday'},
   {key:'mon',name:'Monday'},{key:'tue',name:'Tuesday'},{key:'wed',name:'Wednesday'},{key:'thu',name:'Thursday'}
 ];
-const CLEAN_TYPES=['—','Standard Cleaning','Deep Cleaning','Move In Cleaning','Move Out Cleaning','Event Cleaning','Training/Coaching','Other'];
+const CLEAN_TYPES=['—','Standard Cleaning','Deep Cleaning','Move In Cleaning','Move Out Cleaning','Event Cleaning','Commercial Cleaning','Office Cleaning','Training/Coaching','Other'];
 const SUBS=[{key:'advance',label:'Advance'},{key:'gas',label:'Gas'},{key:'supplies',label:'Supplies'},{key:'damage',label:'Damage'}];
 const ADDS=[{key:'supplies',label:'Supplies'},{key:'gas',label:'Gas'},{key:'training',label:'Training/Coaching'},{key:'misc',label:'Miscellaneous'}];
 const STORE_KEY='beePristinePayRecords';
@@ -387,6 +401,42 @@ function buildAdds(){
 }
 function changePhotoQty(delta){photoQty=Math.max(0,photoQty+delta);document.getElementById('p-photo-qty').textContent=photoQty;calcPay();}
 
+// ── WEEK CALENDAR ──
+let calMonth=null;
+function currentWeekFriday(){const t=new Date();return snapToFriday(new Date(t.getFullYear(),t.getMonth(),t.getDate()));}
+function updateWeekBtn(){
+  const b=document.getElementById('p-week-btn');if(!b)return;
+  const d=parseLocalDate(document.getElementById('p-week').value);
+  if(d){b.textContent=WEEKDAYS[d.getDay()].slice(0,3)+' '+fmtMDY(d);b.classList.remove('empty');}
+  else{b.textContent='Select a date';b.classList.add('empty');}
+}
+function renderCal(){
+  const pop=document.getElementById('p-cal');if(!pop||!calMonth)return;
+  const y=calMonth.getFullYear(),m=calMonth.getMonth();
+  const todayISO=isoOf(new Date()),wkISO=isoOf(currentWeekFriday()),selISO=document.getElementById('p-week').value;
+  const first=new Date(y,m,1).getDay(),dim=new Date(y,m+1,0).getDate();
+  let cells='';
+  ['S','M','T','W','T','F','S'].forEach(x=>{cells+='<div class="cal-dow">'+x+'</div>';});
+  for(let i=0;i<first;i++)cells+='<div></div>';
+  for(let d=1;d<=dim;d++){
+    const iso=isoOf(new Date(y,m,d));
+    const cls='cal-day'+(iso===wkISO?' weekstart':'')+(iso===todayISO?' today':'')+(iso===selISO?' sel':'');
+    cells+='<button type="button" class="'+cls+'" onclick="pickCalDate(\''+iso+'\')">'+d+'</button>';
+  }
+  pop.innerHTML='<div class="cal-head"><button type="button" class="cal-nav" onclick="calShift(-1,event)">‹</button><span>'+MONTHS[m]+' '+y+'</span><button type="button" class="cal-nav" onclick="calShift(1,event)">›</button></div><div class="cal-grid">'+cells+'</div><div class="cal-key"><span><i style="background:#2A9D8F"></i>Start of this pay week</span><span><i style="border:1.5px solid #1B5E8A"></i>Today</span></div>';
+}
+function toggleCal(ev){
+  if(ev)ev.stopPropagation();
+  const pop=document.getElementById('p-cal');
+  if(pop.style.display==='block'){pop.style.display='none';return;}
+  const base=parseLocalDate(document.getElementById('p-week').value)||new Date();
+  calMonth=new Date(base.getFullYear(),base.getMonth(),1);
+  renderCal();pop.style.display='block';
+}
+function calShift(n,ev){if(ev)ev.stopPropagation();calMonth=new Date(calMonth.getFullYear(),calMonth.getMonth()+n,1);renderCal();}
+function pickCalDate(iso){document.getElementById('p-week').value=iso;document.getElementById('p-cal').style.display='none';onWeekChange();}
+document.addEventListener('click',function(e){const pop=document.getElementById('p-cal');if(pop&&pop.style.display==='block'&&!pop.contains(e.target)&&e.target.id!=='p-week-btn')pop.style.display='none';});
+
 // ── PERIOD ──
 function getPeriod(){
   const raw=parseLocalDate(document.getElementById('p-week').value);
@@ -432,6 +482,7 @@ function gatherData(){
     first,last,fullName:(first+' '+last).trim(),paymentType:document.getElementById('p-paytype').value};
 }
 function calcPay(){
+  updateWeekBtn();
   const p=getPeriod();
   const banner=document.getElementById('p-period-banner');
   if(p){
@@ -514,7 +565,7 @@ function copyPayEmail(){
 function toast(id,msg){const t=document.getElementById(id);if(!t)return;t.textContent=msg;t.style.display='block';setTimeout(()=>{t.style.display='none';},3500);}
 function resetForm(){
   document.getElementById('p-first').value='';document.getElementById('p-last').value='';
-  document.getElementById('p-week').value='';document.getElementById('p-rate').value='24.00';
+  document.getElementById('p-week').value=isoOf(currentWeekFriday());document.getElementById('p-rate').value='24.00';
   document.getElementById('p-paytype').value='Zelle';
   DAYS.forEach(d=>{document.getElementById('p-h-'+d.key).value='';document.getElementById('p-m-'+d.key).value='';document.getElementById('p-t-'+d.key).value='—';});
   SUBS.forEach(s=>{document.getElementById('p-sub-'+s.key).value='0';document.getElementById('p-subnote-'+s.key).value='';});
@@ -522,7 +573,7 @@ function resetForm(){
   photoQty=0;document.getElementById('p-photo-qty').textContent='0';document.getElementById('p-photo-note').value='';
   clearExtras();document.getElementById('p-note').value='';
   document.getElementById('p-msg-output').style.display='none';
-  document.getElementById('p-month').value=new Date().getMonth();
+  document.getElementById('p-month').value=currentWeekFriday().getMonth();
   calcPay();
 }
 
@@ -741,7 +792,7 @@ function downloadWeekExcel(){
 }
 
 // ── INIT ──
-buildMonths();buildDays();buildSubs();buildAdds();buildEmployeeDropdown();calcPay();buildWeekDropdown();updateBackupReminder();
+buildMonths();buildDays();buildSubs();buildAdds();buildEmployeeDropdown();document.getElementById('p-week').value=isoOf(currentWeekFriday());onWeekChange();buildWeekDropdown();updateBackupReminder();
 </script>
 </body>
 </html>
