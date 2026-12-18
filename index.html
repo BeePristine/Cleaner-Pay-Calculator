@@ -33,6 +33,13 @@ input:focus,select:focus{border-color:#2A9D8F;box-shadow:0 0 0 3px rgba(42,157,1
 .mode-banner strong{font-weight:600}
 .day-row{display:grid;grid-template-columns:90px 1fr 1fr 1.6fr;gap:8px;align-items:center;padding:8px 0;border-bottom:0.5px solid #F3F4F6}
 .day-row:last-of-type{border-bottom:none}
+.day-row.extra{padding-top:0}
+.day-total{font-size:11px;color:#0F6E56;font-weight:600;display:block}
+.add-clean{background:none;border:none;color:#1B5E8A;font-family:inherit;font-size:11px;font-weight:600;cursor:pointer;padding:0 0 8px;display:block}
+.rm-clean{background:none;border:0.5px solid #D1D5DB;border-radius:6px;color:#9B2C2C;font-size:13px;cursor:pointer;width:26px;height:26px;line-height:1;font-family:inherit}
+.day-block{border-bottom:0.5px solid #F3F4F6}
+.day-block:last-of-type{border-bottom:none}
+.day-block .day-row{border-bottom:none}
 .day-name{font-size:13px;font-weight:600;color:#0D1B2A}
 .day-sub{font-size:10px;color:#9CA3AF;font-weight:400;display:block}
 .time-wrap{position:relative;display:flex;align-items:center}
@@ -138,7 +145,7 @@ table.wo tfoot td{border-top:0.5px solid #E0E4EA;border-bottom:none;font-weight:
 <!-- DAILY HOURS -->
 <div class="form-card">
   <div class="form-title">Daily Hours & Cleaning Type</div>
-  <div class="mode-banner"><strong>Enter hours and minutes for each day worked.</strong> Leave a day blank if the cleaner was off. Pick the cleaning type performed that day.</div>
+  <div class="mode-banner"><strong>Enter hours and minutes for each day worked.</strong> Leave a day blank if the cleaner was off. Pick the cleaning type performed that day. If the cleaner did more than one cleaning in a day, click <strong>+ Add another cleaning</strong> and enter the hours for each one. The day total adds them up.</div>
   <div class="day-head"><span>Day</span><span>Hours</span><span>Minutes</span><span>Cleaning Type</span></div>
   <div id="p-days"></div>
 </div>
@@ -170,6 +177,13 @@ table.wo tfoot td{border-top:0.5px solid #E0E4EA;border-bottom:none;font-weight:
     <div class="note-input"><input type="text" id="p-photo-note" placeholder="Note (optional)" oninput="calcPay()"></div>
   </div>
   <div id="p-adds"></div>
+</div>
+
+<!-- NOTE -->
+<div class="form-card">
+  <div class="form-title">Note (optional)</div>
+  <div class="mode-banner">Anything you type here is added to the generated message for the week.</div>
+  <textarea id="p-note" rows="3" placeholder="Add a note for the cleaner" oninput="calcPay()" style="width:100%;padding:10px 12px;border:0.5px solid #D1D5DB;border-radius:10px;font-family:'Poppins',sans-serif;font-size:13px;color:#0D1B2A;line-height:1.5;resize:vertical;"></textarea>
 </div>
 
 <!-- OUTPUT -->
@@ -237,7 +251,7 @@ const DAYS=[
   {key:'mon',name:'Monday'},{key:'tue',name:'Tuesday'},{key:'wed',name:'Wednesday'},{key:'thu',name:'Thursday'}
 ];
 const CLEAN_TYPES=['—','Standard Cleaning','Deep Cleaning','Move In Cleaning','Move Out Cleaning','Event Cleaning','Training/Coaching','Other'];
-const SUBS=[{key:'advance',label:'Advance'},{key:'supplies',label:'Supplies'},{key:'damage',label:'Damage'}];
+const SUBS=[{key:'advance',label:'Advance'},{key:'gas',label:'Gas'},{key:'supplies',label:'Supplies'},{key:'damage',label:'Damage'}];
 const ADDS=[{key:'supplies',label:'Supplies'},{key:'gas',label:'Gas'},{key:'training',label:'Training/Coaching'},{key:'misc',label:'Miscellaneous'}];
 const STORE_KEY='beePristinePayRecords';
 const EMP_KEY='beePristineEmployees';
@@ -245,6 +259,7 @@ let photoQty=0;
 let records=loadRecords();
 let employees=loadEmployees();
 let editingKey=null;
+let extras={};DAYS.forEach(d=>{extras[d.key]=[];});
 
 // ── HELPERS ──
 function fmt(n){return '$'+(Math.round(n*100)/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});}
@@ -328,13 +343,32 @@ function buildMonths(){
 }
 function buildDays(){
   document.getElementById('p-days').innerHTML=DAYS.map(d=>`
+    <div class="day-block">
     <div class="day-row">
-      <div><span class="day-name">${d.name}</span><span class="day-sub" id="p-date-${d.key}"></span></div>
+      <div><span class="day-name">${d.name}</span><span class="day-sub" id="p-date-${d.key}"></span><span class="day-total" id="p-total-${d.key}"></span></div>
       <div class="time-wrap"><input type="number" id="p-h-${d.key}" min="0" max="24" step="1" placeholder="0" inputmode="numeric" oninput="calcPay()"><span>hr</span></div>
       <div class="time-wrap"><input type="number" id="p-m-${d.key}" min="0" max="59" step="5" placeholder="0" inputmode="numeric" oninput="calcPay()"><span>min</span></div>
       <select id="p-t-${d.key}" onchange="calcPay()">${CLEAN_TYPES.map(t=>`<option value="${t}">${t}</option>`).join('')}</select>
+    </div>
+    <div id="p-extra-${d.key}"></div>
+    <button type="button" class="add-clean" onclick="addCleaning('${d.key}')">+ Add another cleaning</button>
     </div>`).join('');
 }
+function renderExtras(key){
+  const box=document.getElementById('p-extra-'+key);if(!box)return;
+  box.innerHTML=extras[key].map((x,i)=>`
+    <div class="day-row extra">
+      <div><button type="button" class="rm-clean" title="Remove this cleaning" onclick="removeCleaning('${key}',${i})">×</button></div>
+      <div class="time-wrap"><input type="number" min="0" max="24" step="1" placeholder="0" inputmode="numeric" value="${x.h}" oninput="setExtra('${key}',${i},'h',this.value)"><span>hr</span></div>
+      <div class="time-wrap"><input type="number" min="0" max="59" step="5" placeholder="0" inputmode="numeric" value="${x.m}" oninput="setExtra('${key}',${i},'m',this.value)"><span>min</span></div>
+      <select onchange="setExtra('${key}',${i},'type',this.value)">${CLEAN_TYPES.map(t=>`<option value="${t}"${t===x.type?' selected':''}>${t}</option>`).join('')}</select>
+    </div>`).join('');
+}
+function renderAllExtras(){DAYS.forEach(d=>renderExtras(d.key));}
+function addCleaning(key){extras[key].push({h:'',m:'',type:'—'});renderExtras(key);calcPay();}
+function removeCleaning(key,i){extras[key].splice(i,1);renderExtras(key);calcPay();}
+function setExtra(key,i,field,val){if(extras[key][i]){extras[key][i][field]=val;calcPay();}}
+function clearExtras(){DAYS.forEach(d=>{extras[d.key]=[];});renderAllExtras();}
 function buildSubs(){
   document.getElementById('p-subs').innerHTML=SUBS.map(s=>`
     <div class="adj-row">
@@ -374,8 +408,12 @@ function gatherData(){
     const h=parseInt(document.getElementById('p-h-'+d.key).value)||0;
     const m=parseInt(document.getElementById('p-m-'+d.key).value)||0;
     const type=document.getElementById('p-t-'+d.key).value;
-    const mins=h*60+m;
-    if(mins>0){totalMin+=mins;dayLines.push({name:d.name,mins,type:type==='—'?'':type});}
+    const parts=[];
+    if(h*60+m>0)parts.push({mins:h*60+m,type:type==='—'?'':type});
+    extras[d.key].forEach(x=>{const xm=(parseInt(x.h)||0)*60+(parseInt(x.m)||0);if(xm>0)parts.push({mins:xm,type:(!x.type||x.type==='—')?'':x.type});});
+    const mins=parts.reduce((a,x)=>a+x.mins,0);
+    const tEl=document.getElementById('p-total-'+d.key);if(tEl)tEl.textContent=(extras[d.key].length&&mins>0)?('Day total: '+fmtHM(mins)):'';
+    if(mins>0){totalMin+=mins;const types=[];parts.forEach(x=>{if(x.type&&!types.includes(x.type))types.push(x.type);});dayLines.push({name:d.name,mins,type:types.join(' + '),parts});}
   });
   const totalHours=totalMin/60;
   const rate=parseFloat(document.getElementById('p-rate').value)||0;
@@ -389,7 +427,8 @@ function gatherData(){
   const net=gross-subTotal+addTotal;
   const first=(document.getElementById('p-first').value||'').trim();
   const last=(document.getElementById('p-last').value||'').trim();
-  return {p,dayLines,totalMin,totalHours,rate,gross,subLines,subTotal,addLines,addTotal,net,
+  const note=((document.getElementById('p-note')||{value:''}).value||'').trim();
+  return {note,p,dayLines,totalMin,totalHours,rate,gross,subLines,subTotal,addLines,addTotal,net,
     first,last,fullName:(first+' '+last).trim(),paymentType:document.getElementById('p-paytype').value};
 }
 function calcPay(){
@@ -409,7 +448,7 @@ function calcPay(){
   </div>
   <div class="detail-card">
     <div class="detail-title">Pay Breakdown</div>
-    ${data.dayLines.length?data.dayLines.map(l=>`<div class="detail-row"><span class="dl">${l.name}${l.type?' · '+l.type:''}</span><span class="dv">${fmtHM(l.mins)}</span></div>`).join(''):'<div class="detail-row"><span class="dl">No hours entered yet</span><span class="dv">0h 0m</span></div>'}
+    ${data.dayLines.length?data.dayLines.map(l=>(l.parts&&l.parts.length>1)?`<div class="detail-row"><span class="dl">${l.name} · ${l.parts.length} cleanings</span><span class="dv">${fmtHM(l.mins)}</span></div>`+l.parts.map(x=>`<div class="detail-row"><span class="dl" style="padding-left:14px;color:#6B7280">${x.type||'Cleaning'}</span><span class="dv" style="color:#6B7280;font-weight:400">${fmtHM(x.mins)}</span></div>`).join(''):`<div class="detail-row"><span class="dl">${l.name}${l.type?' · '+l.type:''}</span><span class="dv">${fmtHM(l.mins)}</span></div>`).join(''):'<div class="detail-row"><span class="dl">No hours entered yet</span><span class="dv">0h 0m</span></div>'}
     <div class="divider"></div>
     <div class="detail-row"><span class="dl">Total hours</span><span class="dv">${fmtHM(data.totalMin)}</span></div>
     <div class="detail-row"><span class="dl">Hourly rate</span><span class="dv">${fmt(data.rate)}</span></div>
@@ -437,7 +476,7 @@ function generatePayEmail(){
   const hasAdj=data.addLines.length||data.subLines.length;
   let body=periodLong;
   body+='Hours worked:\n';
-  if(data.dayLines.length){data.dayLines.forEach(l=>{body+='  '+l.name+': '+fmtHM(l.mins)+(l.type?' ('+l.type+')':'')+'\n';});}
+  if(data.dayLines.length){data.dayLines.forEach(l=>{if(l.parts&&l.parts.length>1){body+='  '+l.name+': '+fmtHM(l.mins)+' total\n';l.parts.forEach(x=>{body+='    '+(x.type||'Cleaning')+': '+fmtHM(x.mins)+'\n';});}else{body+='  '+l.name+': '+fmtHM(l.mins)+(l.type?' ('+l.type+')':'')+'\n';}});}
   else{body+='  None recorded\n';}
   body+='\nTotal hours: '+fmtHM(data.totalMin)+'\n';
   body+='Hourly rate: '+fmt(data.rate)+'\n';
@@ -454,6 +493,7 @@ function generatePayEmail(){
   }
   body+='\nTotal pay: '+fmt(data.net)+'\n';
   body+='Payment method: '+data.paymentType+'\n';
+  if(data.note)body+='\nNote: '+data.note+'\n';
 
   const msg='Hi '+name+',\n\n'
     +'Please find the breakdown of your pay for the week of '+weekRange+' below.\n\n'
@@ -480,6 +520,7 @@ function resetForm(){
   SUBS.forEach(s=>{document.getElementById('p-sub-'+s.key).value='0';document.getElementById('p-subnote-'+s.key).value='';});
   ADDS.forEach(a=>{document.getElementById('p-add-'+a.key).value='0';document.getElementById('p-addnote-'+a.key).value='';});
   photoQty=0;document.getElementById('p-photo-qty').textContent='0';document.getElementById('p-photo-note').value='';
+  clearExtras();document.getElementById('p-note').value='';
   document.getElementById('p-msg-output').style.display='none';
   document.getElementById('p-month').value=new Date().getMonth();
   calcPay();
@@ -488,7 +529,8 @@ function resetForm(){
 // ── SAVE TO WEEK ──
 function captureForm(){
   return {
-    days:DAYS.map(d=>({key:d.key,h:document.getElementById('p-h-'+d.key).value,m:document.getElementById('p-m-'+d.key).value,type:document.getElementById('p-t-'+d.key).value})),
+    days:DAYS.map(d=>({key:d.key,h:document.getElementById('p-h-'+d.key).value,m:document.getElementById('p-m-'+d.key).value,type:document.getElementById('p-t-'+d.key).value,extra:extras[d.key].map(x=>({h:x.h,m:x.m,type:x.type}))})),
+    note:document.getElementById('p-note').value,
     rate:document.getElementById('p-rate').value,
     paytype:document.getElementById('p-paytype').value,
     month:document.getElementById('p-month').value,
@@ -537,13 +579,16 @@ function loadRecordIntoForm(rec){
   document.getElementById('p-paytype').value=(f&&f.paytype)?f.paytype:(rec.paymentType||'Zelle');
   if(f&&f.month!=null&&f.month!=='')document.getElementById('p-month').value=f.month;
   // days
+  DAYS.forEach(d=>{extras[d.key]=[];});
+  document.getElementById('p-note').value=(f&&f.note)?f.note:'';
   DAYS.forEach(d=>{document.getElementById('p-h-'+d.key).value='';document.getElementById('p-m-'+d.key).value='';document.getElementById('p-t-'+d.key).value='—';});
   if(f&&f.days){
-    f.days.forEach(dd=>{const h=document.getElementById('p-h-'+dd.key);if(h)h.value=dd.h||'';const m=document.getElementById('p-m-'+dd.key);if(m)m.value=dd.m||'';const t=document.getElementById('p-t-'+dd.key);if(t)t.value=dd.type||'—';});
+    f.days.forEach(dd=>{const h=document.getElementById('p-h-'+dd.key);if(h)h.value=dd.h||'';const m=document.getElementById('p-m-'+dd.key);if(m)m.value=dd.m||'';const t=document.getElementById('p-t-'+dd.key);if(t)t.value=dd.type||'—';if(extras[dd.key]&&Array.isArray(dd.extra))extras[dd.key]=dd.extra.map(x=>({h:x.h||'',m:x.m||'',type:x.type||'—'}));});
   }else if(rec.days){
     const nameToKey={};DAYS.forEach(d=>nameToKey[d.name]=d.key);
     rec.days.forEach(l=>{const k=nameToKey[l.name];if(!k)return;document.getElementById('p-h-'+k).value=Math.floor(l.mins/60);document.getElementById('p-m-'+k).value=l.mins%60;document.getElementById('p-t-'+k).value=l.type||'—';});
   }
+  renderAllExtras();
   // subtractions
   SUBS.forEach(s=>{document.getElementById('p-sub-'+s.key).value='0';document.getElementById('p-subnote-'+s.key).value='';});
   if(f&&f.subs)f.subs.forEach(ss=>{const a=document.getElementById('p-sub-'+ss.key);if(a)a.value=ss.amt||'0';const n=document.getElementById('p-subnote-'+ss.key);if(n)n.value=ss.note||'';});
