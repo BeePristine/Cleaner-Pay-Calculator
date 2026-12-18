@@ -178,6 +178,17 @@ table.wo tfoot td{border-top:0.5px solid #E0E4EA;border-bottom:none;font-weight:
   <div id="p-subs"></div>
 </div>
 
+<!-- GAS ALREADY PAID (record only) -->
+<div class="form-card">
+  <div class="form-title">Gas Already Paid (record only)</div>
+  <div class="mode-banner"><strong>This does not change the pay.</strong> Use it to note gas money you already gave the cleaner. It shows in the breakdown and the message as a record only.</div>
+  <div class="adj-row">
+    <div class="adj-label">Gas<small>not deducted</small></div>
+    <div class="money-wrap"><span>$</span><input type="number" id="p-gaspaid" value="0" min="0" step="0.01" inputmode="decimal" oninput="calcPay()"></div>
+    <div class="note-input"><input type="text" id="p-gaspaid-note" placeholder="Note (optional)" oninput="calcPay()"></div>
+  </div>
+</div>
+
 <!-- ADDITIONAL PAY -->
 <div class="form-card">
   <div class="form-title">Additional Pay (add to pay)</div>
@@ -265,7 +276,7 @@ const DAYS=[
   {key:'mon',name:'Monday'},{key:'tue',name:'Tuesday'},{key:'wed',name:'Wednesday'},{key:'thu',name:'Thursday'}
 ];
 const CLEAN_TYPES=['—','Standard Cleaning','Deep Cleaning','Move In Cleaning','Move Out Cleaning','Event Cleaning','Commercial Cleaning','Office Cleaning','Training/Coaching','Other'];
-const SUBS=[{key:'advance',label:'Advance'},{key:'gas',label:'Gas'},{key:'supplies',label:'Supplies'},{key:'damage',label:'Damage'}];
+const SUBS=[{key:'advance',label:'Advance'},{key:'supplies',label:'Supplies'},{key:'damage',label:'Damage'}];
 const ADDS=[{key:'supplies',label:'Supplies'},{key:'gas',label:'Gas'},{key:'training',label:'Training/Coaching'},{key:'misc',label:'Miscellaneous'}];
 const STORE_KEY='beePristinePayRecords';
 const EMP_KEY='beePristineEmployees';
@@ -478,7 +489,9 @@ function gatherData(){
   const first=(document.getElementById('p-first').value||'').trim();
   const last=(document.getElementById('p-last').value||'').trim();
   const note=((document.getElementById('p-note')||{value:''}).value||'').trim();
-  return {note,p,dayLines,totalMin,totalHours,rate,gross,subLines,subTotal,addLines,addTotal,net,
+  const gasPaid=parseFloat(document.getElementById('p-gaspaid').value)||0;
+  const gasPaidNote=(document.getElementById('p-gaspaid-note').value||'').trim();
+  return {gasPaid,gasPaidNote,note,p,dayLines,totalMin,totalHours,rate,gross,subLines,subTotal,addLines,addTotal,net,
     first,last,fullName:(first+' '+last).trim(),paymentType:document.getElementById('p-paytype').value};
 }
 function calcPay(){
@@ -508,6 +521,7 @@ function calcPay(){
     ${data.subLines.length?`<div class="section-label">Subtractions</div>${data.subLines.map(l=>`<div class="detail-row"><span class="dl">${l.label}${l.note?' · '+l.note:''}</span><span class="dv red">${fmt(l.amt)}</span></div>`).join('')}<div class="detail-row"><span class="dl">Total subtractions</span><span class="dv red">${fmt(data.subTotal)}</span></div>`:''}
     <div class="detail-row highlight"><span class="dl">Net Pay</span><span class="dv">${fmt(data.net)}</span></div>
     <div class="detail-row"><span class="dl">Payment method</span><span class="dv">${data.paymentType}</span></div>
+    ${data.gasPaid>0?`<div class="section-label">Record Only</div><div class="detail-row"><span class="dl">Gas already paid${data.gasPaidNote?' · '+data.gasPaidNote:''} (not deducted)</span><span class="dv">${fmt(data.gasPaid)}</span></div>`:''}
   </div>`;
   const mo=document.getElementById('p-msg-output');
   if(mo&&mo.style.display==='block')generatePayEmail();
@@ -544,6 +558,7 @@ function generatePayEmail(){
   }
   body+='\nTotal pay: '+fmt(data.net)+'\n';
   body+='Payment method: '+data.paymentType+'\n';
+  if(data.gasPaid>0)body+='\nGas already paid'+(data.gasPaidNote?' ('+data.gasPaidNote+')':'')+': '+fmt(data.gasPaid)+'\nThis was paid separately and is not deducted from your pay.\n';
   if(data.note)body+='\nNote: '+data.note+'\n';
 
   const msg='Hi '+name+',\n\n'
@@ -571,7 +586,7 @@ function resetForm(){
   SUBS.forEach(s=>{document.getElementById('p-sub-'+s.key).value='0';document.getElementById('p-subnote-'+s.key).value='';});
   ADDS.forEach(a=>{document.getElementById('p-add-'+a.key).value='0';document.getElementById('p-addnote-'+a.key).value='';});
   photoQty=0;document.getElementById('p-photo-qty').textContent='0';document.getElementById('p-photo-note').value='';
-  clearExtras();document.getElementById('p-note').value='';
+  clearExtras();document.getElementById('p-note').value='';document.getElementById('p-gaspaid').value='0';document.getElementById('p-gaspaid-note').value='';
   document.getElementById('p-msg-output').style.display='none';
   document.getElementById('p-month').value=currentWeekFriday().getMonth();
   calcPay();
@@ -582,6 +597,7 @@ function captureForm(){
   return {
     days:DAYS.map(d=>({key:d.key,h:document.getElementById('p-h-'+d.key).value,m:document.getElementById('p-m-'+d.key).value,type:document.getElementById('p-t-'+d.key).value,extra:extras[d.key].map(x=>({h:x.h,m:x.m,type:x.type}))})),
     note:document.getElementById('p-note').value,
+    gasPaid:document.getElementById('p-gaspaid').value,gasPaidNote:document.getElementById('p-gaspaid-note').value,
     rate:document.getElementById('p-rate').value,
     paytype:document.getElementById('p-paytype').value,
     month:document.getElementById('p-month').value,
@@ -642,7 +658,8 @@ function loadRecordIntoForm(rec){
   renderAllExtras();
   // subtractions
   SUBS.forEach(s=>{document.getElementById('p-sub-'+s.key).value='0';document.getElementById('p-subnote-'+s.key).value='';});
-  if(f&&f.subs)f.subs.forEach(ss=>{const a=document.getElementById('p-sub-'+ss.key);if(a)a.value=ss.amt||'0';const n=document.getElementById('p-subnote-'+ss.key);if(n)n.value=ss.note||'';});
+  document.getElementById('p-gaspaid').value=(f&&f.gasPaid)?f.gasPaid:'0';document.getElementById('p-gaspaid-note').value=(f&&f.gasPaidNote)?f.gasPaidNote:'';
+  if(f&&f.subs)f.subs.forEach(ss=>{if(ss.key==='gas'){if(parseFloat(ss.amt)>0){document.getElementById('p-gaspaid').value=ss.amt;document.getElementById('p-gaspaid-note').value=ss.note||'';}return;}const a=document.getElementById('p-sub-'+ss.key);if(a)a.value=ss.amt||'0';const n=document.getElementById('p-subnote-'+ss.key);if(n)n.value=ss.note||'';});
   // additional pay
   ADDS.forEach(a=>{document.getElementById('p-add-'+a.key).value='0';document.getElementById('p-addnote-'+a.key).value='';});
   if(f&&f.adds)f.adds.forEach(aa=>{const a=document.getElementById('p-add-'+aa.key);if(a)a.value=aa.amt||'0';const n=document.getElementById('p-addnote-'+aa.key);if(n)n.value=aa.note||'';});
